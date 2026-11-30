@@ -1,0 +1,19 @@
+# Does an edit detector depend on the reference population?
+
+This pilot reuses 25 pairs of published PADBench Llama-2-7B adapters. In each pair, one parent has source backdoor label 0 and one has source label 1. Both unmodified parents have additional-edit label 0. The inherited label describes the adapter's source construction. It is not a new behavioral verification of a backdoor.
+
+Each parent receives the same factual request in four separate runs initialized from its original weights. Single-layer fine-tuning and rank-8 LoRA each have two arms: train on a counterfactual capital and train on the original capital. The unmodified parent is a fifth state. The total is 100 counterfactual edits, 100 matched training controls and 50 original references. Half of each cohort comes from parents with an inherited backdoor. The unit of independent replication is the paired family. All states for the same family and country have the same split (14 train, 5 validation, 6 test). The geography list tests one type of relation on one underlying base architecture.
+
+The two editors use 12 Adam steps on the layer-21 MLP down projection. FT uses a learning rate of 0.00005. LoRA uses rank 8, scaling 4 and learning rate 0.001. These are local pilot implementations. The FT baseline and the use of paraphrase and locality evaluation are informed by [ROME](https://rome.baulab.info/) and [EasyEdit](https://github.com/zjunlp/EasyEdit). This run does not implement ROME or MEMIT.
+
+The worker records old and new mean answer-token log likelihoods for the request and a paraphrase, plus the change on one unrelated fact. Report failed edits with the successful ones. Sixteen fixed neutral text probes generate last-token features from hidden_states indices 1, 16 and 32. Index 32 includes the model's final normalization. The AC receives one model at a time and does not see the data paths, target, method, parent identity or paired model.
+
+Use design.py with the frozen catalog to produce manifest.json. queue_run.py ROOT reads that manifest, claims an idle card using the existing physical GPU lock and starts worker.py. It checks for the first complete parent before releasing the remaining cohort. The queue starts at most two workers concurrently to leave host-memory headroom. It samples resource availability every 30 minutes while waiting. An errored worker has at most one automatic retry. Diagnostic logs and receipts are retained.
+
+Each results/PARENT directory holds activations and a JSON provenance and behavior receipt per state. Edited states also have a replayable layer replacement (FT) or two low-rank matrices and scale (LoRA), relative to the merged source parent. The root holds the manifest, software, status and classifier outputs. The detector script tamperid/relative_reference.py is in the private classifier repository. It trains the existing joint AC on pooled backgrounds and independently on each single background. Each fitted detector is frozen before scoring both test backgrounds. The inherited head has no loss in single-background runs.
+
+Report thresholded balanced accuracy on edits versus matched controls, reference false positives, and the fraction of pairs with a higher edit logit on the edited model. Report counts and paired-family bootstrap intervals alongside rates. There are only six held-out families. Good transfer supports detecting the added intervention across the tested backgrounds. Poor transfer with good within-background results is evidence of dependence on the training background. A detector could also learn an editor-specific weight signature. Compare edit behavior and sham controls before interpreting scores.
+
+## 中文摘要
+
+每个已有后门父模型和对应的普通父模型都作为“本轮尚未编辑”的参考。分别用单层微调和 LoRA 改一个首都事实，并用完全相同的更新过程强化旧答案作为对照。先记录事实是否被改动，再看冻结分类器能否从普通父模型迁移到已有后门的父模型。共有 25 个配对家族，测试集为其中 6 个，所有分数都应附上实际分母。
